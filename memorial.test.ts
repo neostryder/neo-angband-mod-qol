@@ -4,7 +4,7 @@ import epigraphs from "./epigraphs.json";
 import plugin from "./plugin";
 
 describe("memorial epigraphs", () => {
-  it("keeps the death epigraph with the wave 6 birth and device settings enabled", () => {
+  it("keeps the death epigraph with the birth and device settings enabled", () => {
     const flags = { "qol.memorialEpigraphs": true, "qol.birthOptionAnnotations": true, "qol.birthConfirmOptions": true, "qol.attunement": true };
     const facts = Object.freeze({ outcome: "death" as const, name: "Adventurer", turn: 1100, seed: 390 });
     const hook = plugin.hooks({ id: "qol", flags, settings: { "qol.randartSetSize": 4 } }).runEndLine!;
@@ -16,7 +16,7 @@ describe("memorial epigraphs", () => {
 
   it("contributes no line when disabled", () => {
     for (const flags of [{}, { "qol.memorialEpigraphs": false }]) {
-      expect(plugin.hooks({ id: "qol", flags }).runEndLine).toBeUndefined();
+      expect(plugin.hooks({ id: "qol", flags , settings: {} }).runEndLine).toBeUndefined();
     }
   });
 
@@ -24,7 +24,7 @@ describe("memorial epigraphs", () => {
     const lines = epigraphs[list].map((line) => line.slice(0, 72));
     expect(lines).toHaveLength(16);
     expect(checkApi2Policies({ runEndLine: lines })).toBeNull();
-    const hook = plugin.hooks({ id: "qol", flags: { "qol.memorialEpigraphs": true } }).runEndLine!;
+    const hook = plugin.hooks({ id: "qol", flags: { "qol.memorialEpigraphs": true }, settings: {} }).runEndLine!;
     const policy = api2PoliciesToHooks({ runEndLine: lines }).runEndLine!;
     const picked = new Set<string>();
     for (let seed = 0; seed < 256; seed++) {
