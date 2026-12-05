@@ -42,6 +42,7 @@ import { migratePreferences, PREFS_VERSION, readRememberedSettings, withRemember
 import { applyRemembered, rememberedFrom, type OptionStoreLike } from "./remember";
 import { offerAbilityMacro, startMacroWizard, stopMacroWizard } from "./macro-wizard";
 import { startRepeatShortcuts, stopRepeatShortcuts } from "./repeat-shortcuts";
+import { startAutofight } from "./automation";
 import { GearComparisonManager } from "./gear-comparison";
 import { LoadoutManager } from "./loadouts";
 import { clearTownLava, type TownCore, type TownLevel } from "./town-lava";
@@ -311,6 +312,7 @@ export default {
 
     if (flags["qol.accessibilityMacroWizard"] === true) startMacroWizard(mod);
     if (flags["qol.accessibilityRepeatShortcuts"] === true) await startRepeatShortcuts(mod);
+    if (flags["qol.autofight"] === true) await startAutofight(mod);
 
     if (flags["qol.rememberSettings"] !== true || !mod.meta.newCharacter) return;
     const stored = await mod.store.prefs.get();

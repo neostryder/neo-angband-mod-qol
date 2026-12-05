@@ -28,6 +28,7 @@ The Mods screen shows each setting's full description. The identifier names a ru
 | No lava in town | `qol.noTownLava` | off | An optional setting that turns town lava into granite and leaves the rest of the town and the dungeon alone. |
 | Gear comparison | `qol.gearComparison` | off | Gear comparison shows how wearing a known item in a slot would change your character, with before, after, and delta values from the game. |
 | Loadouts | `qol.loadouts` | off | Loadouts save named sets of worn gear in this character's save and put them back on with ordinary wear and take-off commands. |
+| Autofight | `qol.autofight` | off | Use F3 when available, or choose Autofight in the Game menu, to melee the nearest visible adjacent monster. |
 | Auto-dig on walk | `qol.autoDig` | on | Walking into a rubble pile or mineral vein you can tunnel through starts digging automatically, instead of just bumping into it. |
 | Remember my settings | `qol.rememberSettings` | on | Changes you make in the '=' options menu are kept, and every new character starts with them. |
 | Keep reading a pref file past a mistake | `qol.forgivingPrefFiles` | on | Angband stops reading a pref file at the first line it cannot understand, so one typo near the top silently throws away everything below it, such as a whole graphics pack or the rest of your keymaps. |
