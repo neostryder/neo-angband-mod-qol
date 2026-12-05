@@ -19,7 +19,7 @@ import {
   matchCapability,
   validateManifest,
 } from "@rpgm-tools/neo-angband-mod-sdk";
-import type { Api2Hooks, Api2InputState, Api2Policies, JsonValue, KnownGrid, KnownMonster, KnownPlayerStatus, ModApi2 } from "@rpgm-tools/neo-angband-mod-sdk";
+import type { Api2Hooks, Api2InputState, Api2Policies, JsonValue, KnownGrid, KnownLevel, KnownLevelCell, KnownMonster, KnownPlayerStatus, KnownRememberedCell, KnownStore, ModApi2 } from "@rpgm-tools/neo-angband-mod-sdk";
 import * as neoCore from "@rpgm-tools/neo-angband-core";
 import { readHideRepeatShortcuts, readRememberedSettings } from "./preferences";
 import plugin from "./plugin";
@@ -67,6 +67,7 @@ describe("the qol mod's entry point", () => {
       "registry:store",
       "state:player.read",
       "state:monsters.read",
+      "state:map.read",
       "state:inventory.read",
       "state:interaction.read",
       "input:intent",
@@ -385,6 +386,8 @@ function fakeAutomation({
   input = {},
   status = {},
   hp = 20,
+  level = null,
+  stores = [],
 }: {
   flags?: FakeModOptions["flags"];
   freeKeys?: readonly string[];
@@ -392,13 +395,15 @@ function fakeAutomation({
   input?: Partial<Api2InputState>;
   status?: Partial<KnownPlayerStatus>;
   hp?: number;
+  level?: KnownLevel | null;
+  stores?: readonly Pick<KnownStore, "feat">[];
 } = {}) {
   const fake = fakeMod({ flags, ...(freeKeys ? { freeKeys } : {}) });
   const submit = vi.fn<ModApi2["act"]["submit"]>(async () => ({ ok: true, value: null }));
   Object.assign(fake.mod, {
     view: {
       input: async () => ({ ok: true, value: { token: automationToken, phase: "play", driver: { kind: "player" }, ...input } }),
-      world: async () => ({ ok: true, value: { token: automationToken, player: { grid: automationGrid, hp, hpWarning: 6, status: { timed: {}, ...status } }, monsters } }),
+      world: async () => ({ ok: true, value: { token: automationToken, player: { grid: automationGrid, hp, hpWarning: 6, status: { timed: {}, ...status } }, monsters, level, stores } }),
     },
     act: { submit },
   });
@@ -456,6 +461,106 @@ describe("autofight", () => {
     { input: { token: { ...automationToken, revision: 3 } } },
   ])("does not submit melee with %j", async (options) => {
     const fake = fakeAutomation(options);
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).not.toHaveBeenCalled();
+  });
+});
+
+function rememberedCell(x: number, y: number, memory: Partial<KnownRememberedCell> = {}, seen = true): KnownLevelCell {
+  return { x, y, visible: seen, lit: seen ? true : null, seen, glow: false, vault: false,
+    remembered: { feat: 1, passable: true, featCode: "FLOOR", traps: [], objects: [], items: null, ...memory } };
+}
+
+function explorationLevel(route: readonly KnownLevelCell[], unknown: readonly KnownGrid[]): KnownLevel {
+  const cells: KnownLevelCell[] = [];
+  for (let y = 1; y < 9; y++) {
+    for (let x = 1; x < 9; x++) {
+      if (unknown.some((grid) => grid.x === x && grid.y === y)) continue;
+      const cell = route.find((grid) => grid.x === x && grid.y === y);
+      cells.push(cell ?? rememberedCell(x, y, { feat: 2, passable: false, featCode: "GRANITE" }));
+    }
+  }
+  return { token: automationToken, levelId: 1, depth: 1, width: 10, height: 10, cells };
+}
+
+function fakeExplore(options: Parameters<typeof fakeAutomation>[0] = {}) {
+  return fakeAutomation({ flags: { "qol.autoexplore": true }, monsters: [], ...options });
+}
+
+describe("autoexplore", () => {
+  it("is off by default and binds F4 without enabling Autofight", async () => {
+    const disabled = fakeExplore({ flags: {} });
+    await plugin.start(disabled.mod);
+    expect(manifest.rules?.find((rule) => rule.flag === "qol.autoexplore")?.default).toBe(false);
+    expect(disabled.register).not.toHaveBeenCalled();
+    expect(disabled.bind).not.toHaveBeenCalled();
+
+    const enabled = fakeExplore();
+    await plugin.start(enabled.mod);
+    expect(enabled.register).toHaveBeenCalledExactlyOnceWith("qol:autoexplore", "autoexplore", expect.any(Function));
+    expect(enabled.bind).toHaveBeenCalledExactlyOnceWith("F4", "qol:autoexplore");
+  });
+
+  it("uses the Game menu when F4 is taken and takes one step toward the nearest reachable frontier", async () => {
+    const level = explorationLevel([
+      rememberedCell(5, 4), rememberedCell(6, 4, {}, false),
+      rememberedCell(3, 5), rememberedCell(2, 6), rememberedCell(2, 7),
+    ], [{ x: 4, y: 2 }, { x: 7, y: 4 }, { x: 1, y: 8 }]);
+    const fake = fakeExplore({ level, freeKeys: [] });
+    await plugin.start(fake.mod);
+    expect(fake.bind).not.toHaveBeenCalled();
+    await fake.registerMenu.mock.calls[0]![2]();
+    expect(fake.submit).toHaveBeenCalledExactlyOnceWith(automationToken, { kind: "command", command: { code: "walk", dir: 6 } });
+  });
+
+  it("takes a diagonal step toward an unknown grid that only has a remembered item", async () => {
+    const level = explorationLevel([
+      rememberedCell(5, 3),
+      rememberedCell(6, 2, { feat: 0, featCode: "NONE", passable: false, objects: [{ sensed: true, money: false }] }),
+    ], []);
+    const fake = fakeExplore({ level });
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).toHaveBeenCalledExactlyOnceWith(automationToken, { kind: "command", command: { code: "walk", dir: 9 } });
+  });
+
+  it.each([
+    ["a closed door", rememberedCell(6, 4, { featCode: "CLOSED", passable: false }, false)],
+    ["a known trap", rememberedCell(6, 4, { traps: [{ name: "pit", index: 1, disabled: false }] })],
+    ["a disabled known trap", rememberedCell(6, 4, { traps: [{ name: "pit", index: 1, disabled: true }] })],
+    ["a shop entrance", rememberedCell(6, 4, { feat: 40, featCode: "STORE_CUSTOM" })],
+    ["lava", rememberedCell(6, 4, { featCode: "LAVA" })],
+  ])("does not follow a route through %s", async (_name, obstacle) => {
+    const level = explorationLevel([rememberedCell(5, 4), obstacle], [{ x: 7, y: 4 }]);
+    const fake = fakeExplore({ level, stores: [{ feat: 40 }] });
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).not.toHaveBeenCalled();
+    expect(fake.mount.mock.calls[0]?.[0].root).toEqual({ type: "text", text: "No reachable unexplored area." });
+  });
+
+  it.each([
+    ["remembered ground out of sight", explorationLevel([rememberedCell(5, 4, {}, false)], [{ x: 6, y: 4 }])],
+    ["unknown ground", explorationLevel([], [{ x: 5, y: 4 }])],
+    ["a fully explored route", explorationLevel([rememberedCell(5, 4)], [])],
+    ["an ordinary map edge", explorationLevel([rememberedCell(3, 4), rememberedCell(2, 4), rememberedCell(1, 4)], [])],
+  ])("reports no frontier step for %s", async (_name, level) => {
+    const fake = fakeExplore({ level });
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).not.toHaveBeenCalled();
+    expect(fake.mount.mock.calls[0]?.[0].root).toEqual({ type: "text", text: "No reachable unexplored area." });
+  });
+
+  it.each([
+    { monsters: [perceivedMonster({ x: 5, y: 3 })] },
+    { monsters: [perceivedMonster({ x: 5, y: 4 }, false)] },
+    { input: { messagePending: true } },
+    { hp: 6 },
+  ])("does not move with %j", async (options) => {
+    const level = explorationLevel([rememberedCell(5, 4)], [{ x: 6, y: 4 }]);
+    const fake = fakeExplore({ level, ...options });
     await plugin.start(fake.mod);
     await fake.register.mock.calls[0]![2]({});
     expect(fake.submit).not.toHaveBeenCalled();

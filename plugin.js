@@ -279,6 +279,16 @@ function stopRepeatShortcuts() {
 
 // automation.ts
 var PANEL = "automation-status";
+var DIRECTIONS = [
+  { dx: 0, dy: 1, dir: 2 },
+  { dx: 0, dy: -1, dir: 8 },
+  { dx: 1, dy: 0, dir: 6 },
+  { dx: -1, dy: 0, dir: 4 },
+  { dx: 1, dy: 1, dir: 3 },
+  { dx: -1, dy: 1, dir: 1 },
+  { dx: 1, dy: -1, dir: 9 },
+  { dx: -1, dy: -1, dir: 7 }
+];
 function fightStep(_world, player, monsters) {
   const target = monsters.find((monster) => monster.visible);
   if (!target) return "No hostile monster is in sight.";
@@ -286,6 +296,38 @@ function fightStep(_world, player, monsters) {
   const dy = target.grid.y - player.grid.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1) return "No visible hostile monster is within melee range.";
   return (1 - dy) * 3 + dx + 2;
+}
+function exploreStep({ level, stores }, player, monsters) {
+  if (monsters.some((monster) => monster.visible)) return "A monster is in sight.";
+  if (!level || !stores) return "The remembered map is unavailable.";
+  const { width, height } = level;
+  const index = (x, y) => y * width + x;
+  const inside = (x, y) => x > 0 && y > 0 && x < width - 1 && y < height - 1;
+  const cells = new Map(level.cells.filter((cell) => cell.remembered.feat !== 0).map((cell) => [index(cell.x, cell.y), cell]));
+  const shops = new Set(stores.map((store) => store.feat));
+  const occupied = new Set(monsters.map(({ grid }) => index(grid.x, grid.y)));
+  const queue = [{ ...player.grid, firstDir: 0 }];
+  const visited = /* @__PURE__ */ new Set([index(player.grid.x, player.grid.y)]);
+  for (let head = 0; head < queue.length; head++) {
+    const { x, y, firstDir } = queue[head];
+    if (firstDir && DIRECTIONS.some(({ dx, dy }) => inside(x + dx, y + dy) && !cells.has(index(x + dx, y + dy)))) {
+      return firstDir;
+    }
+    for (const { dx, dy, dir } of DIRECTIONS) {
+      const nextX = x + dx;
+      const nextY = y + dy;
+      if (!inside(nextX, nextY)) continue;
+      const key = index(nextX, nextY);
+      if (visited.has(key) || occupied.has(key)) continue;
+      const cell = cells.get(key);
+      if (!cell?.remembered.passable || !firstDir && !cell.seen) continue;
+      const { feat, featCode, traps } = cell.remembered;
+      if (traps.length || shops.has(feat) || featCode === "LAVA") continue;
+      visited.add(key);
+      queue.push({ x: nextX, y: nextY, firstDir: firstDir || dir });
+    }
+  }
+  return "No reachable unexplored area.";
 }
 async function showStatus(mod2, title, text) {
   const shown = await mod2.ui.mount({ id: PANEL, title, modal: false, root: { type: "text", text } });
@@ -320,6 +362,9 @@ async function registerAutomation(mod2, action, title, trigger, choose) {
 }
 async function startAutofight(mod2) {
   await registerAutomation(mod2, "autofight", "Autofight", "F3", fightStep);
+}
+async function startAutoexplore(mod2) {
+  await registerAutomation(mod2, "autoexplore", "Autoexplore", "F4", exploreStep);
 }
 
 // gear-comparison.ts
@@ -1396,6 +1441,7 @@ var plugin_default = {
     if (flags["qol.accessibilityMacroWizard"] === true) startMacroWizard(mod2);
     if (flags["qol.accessibilityRepeatShortcuts"] === true) await startRepeatShortcuts(mod2);
     if (flags["qol.autofight"] === true) await startAutofight(mod2);
+    if (flags["qol.autoexplore"] === true) await startAutoexplore(mod2);
     if (flags["qol.rememberSettings"] !== true || !mod2.meta.newCharacter) return;
     const stored = await mod2.store.prefs.get();
     if (!stored.ok || stored.value === null || typeof stored.value !== "object") return;
