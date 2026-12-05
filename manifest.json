@@ -30,6 +30,7 @@
       "registry:store",
       "state:player.read",
       "state:monsters.read",
+      "state:map.read",
       "state:inventory.read",
       "state:interaction.read",
       "input:intent",
@@ -120,6 +121,13 @@
         "flag": "qol.autofight",
         "title": "Autofight",
         "description": "Melee the nearest visible monster if it is adjacent. Use F3 when available, or choose Autofight in the Game menu.",
+        "default": false,
+        "requiresReload": true
+      },
+      {
+        "flag": "qol.autoexplore",
+        "title": "Autoexplore",
+        "description": "Take one step on known ground toward the nearest reachable unexplored area. Use F4 when available, or choose Autoexplore in the Game menu.",
         "default": false,
         "requiresReload": true
       },
