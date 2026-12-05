@@ -19,6 +19,7 @@ A rule that needs a reload is read once, when the game starts. The others take e
 | `qol.noTownLava` | off | Turns lava in the town into granite. | Yes. |
 | `qol.gearComparison` | off | Adds "Compare gear..." to the Game menu to show how an item would change your character in a worn slot. | Yes. |
 | `qol.loadouts` | off | Adds "Loadouts..." to the Game menu for saving named sets of worn gear and putting them back on. | Yes. |
+| `qol.autofight` | off | F3 when available, or Autofight in the Game menu, makes one melee attack against the nearest visible adjacent monster. The command respects your low HP warning. | Yes. |
 | `qol.autoDig` | on | Starts digging when walking into diggable rubble or a vein. | No. |
 | `qol.rememberSettings` | on | Saves options menu choices and restores them for new characters. | Yes. |
 | `qol.forgivingPrefFiles` | on | Continues reading a pref file after invalid lines. | Yes. |

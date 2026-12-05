@@ -29,6 +29,7 @@
       "registry:randart-size",
       "registry:store",
       "state:player.read",
+      "state:monsters.read",
       "state:inventory.read",
       "state:interaction.read",
       "input:intent",
@@ -112,6 +113,13 @@
         "flag": "qol.loadouts",
         "title": "Loadouts",
         "description": "Save named sets of worn gear for this character and put them back on with ordinary wear and take-off commands, each taking normal game time. A full pack can drop an item during a swap.",
+        "default": false,
+        "requiresReload": true
+      },
+      {
+        "flag": "qol.autofight",
+        "title": "Autofight",
+        "description": "Melee the nearest visible monster if it is adjacent. Use F3 when available, or choose Autofight in the Game menu.",
         "default": false,
         "requiresReload": true
       },

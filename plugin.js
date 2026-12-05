@@ -277,6 +277,51 @@ function stopRepeatShortcuts() {
   void mod2?.ui.unmount(PANEL_ID2);
 }
 
+// automation.ts
+var PANEL = "automation-status";
+function fightStep(_world, player, monsters) {
+  const target = monsters.find((monster) => monster.visible);
+  if (!target) return "No hostile monster is in sight.";
+  const dx = target.grid.x - player.grid.x;
+  const dy = target.grid.y - player.grid.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1) return "No visible hostile monster is within melee range.";
+  return (1 - dy) * 3 + dx + 2;
+}
+async function showStatus(mod2, title, text) {
+  const shown = await mod2.ui.mount({ id: PANEL, title, modal: false, root: { type: "text", text } });
+  if (!shown.ok) mod2.meta.log(text);
+}
+async function runStep(mod2, title, choose) {
+  const input = await mod2.view.input();
+  if (!input.ok || input.value.phase !== "play" || input.value.driver.kind !== "player" || input.value.prompt || input.value.messagePending || input.value.running || input.value.repeating || input.value.resting?.active) return;
+  const result = await mod2.view.world();
+  if (!result.ok) return;
+  const { player, monsters, token } = result.value;
+  if (!player || !monsters || player.dead || token.epoch !== input.value.token.epoch || token.revision !== input.value.token.revision) return;
+  const { timed, stun } = player.status;
+  if (timed.CONFUSED || timed.IMAGE || timed.PARALYZED || timed.COMMAND || timed.BLOODLUST || stun === "Knocked Out") {
+    return showStatus(mod2, title, "You cannot control your actions safely.");
+  }
+  if (player.hp <= player.hpWarning) return showStatus(mod2, title, "Your health is too low.");
+  const step = choose(result.value, player, monsters);
+  if (typeof step === "string") return showStatus(mod2, title, step);
+  const sent = await mod2.act.submit(token, { kind: "command", command: { code: "walk", dir: step } });
+  if (sent.ok) void mod2.ui.unmount(PANEL);
+  else mod2.meta.log(sent.message);
+}
+async function registerAutomation(mod2, action, title, trigger, choose) {
+  const id = `qol:${action}`;
+  const run = () => runStep(mod2, title, choose);
+  const command = await mod2.ui.commands.register(id, action, run);
+  if (!command.ok) mod2.meta.log(command.message);
+  else await bindRepeatShortcut(mod2.ui.keys, trigger, id);
+  const menu = await mod2.ui.gameMenu.register(action, title, run);
+  if (!menu.ok) mod2.meta.log(menu.message);
+}
+async function startAutofight(mod2) {
+  await registerAutomation(mod2, "autofight", "Autofight", "F3", fightStep);
+}
+
 // gear-comparison.ts
 var NUMBERS = [
   ["speed", "Speed (110 is normal)", 1],
@@ -529,7 +574,7 @@ var GearComparisonManager = class {
 };
 
 // loadouts.ts
-var PANEL = "loadouts";
+var PANEL2 = "loadouts";
 var LIMIT = 20;
 function readLoadouts(bag) {
   if (!bag || typeof bag !== "object") return [];
@@ -583,7 +628,7 @@ var LoadoutManager = class {
     this.stopped = true;
     this.interrupted = true;
     this.confirming?.(false);
-    void this.mod.ui.unmount(PANEL);
+    void this.mod.ui.unmount(PANEL2);
   }
   async world() {
     const result = await this.mod.view.world();
@@ -597,7 +642,7 @@ var LoadoutManager = class {
   async open() {
     if (this.stopped || this.running || this.menuOpen) return;
     this.menuOpen = true;
-    await this.mod.ui.unmount(PANEL);
+    await this.mod.ui.unmount(PANEL2);
     const stored = await this.mod.store.character.get();
     const world = await this.world();
     if (!stored.ok || !world) {
@@ -609,7 +654,7 @@ var LoadoutManager = class {
     let name = "";
     let busy = false;
     const panel = (message = "") => ({
-      id: PANEL,
+      id: PANEL2,
       title: "Loadouts",
       modal: true,
       root: { type: "column", children: [
@@ -625,7 +670,7 @@ var LoadoutManager = class {
       ] }
     });
     const refresh = async (message) => {
-      if (!this.stopped) await this.mod.ui.patch(PANEL, { root: panel(message).root });
+      if (!this.stopped) await this.mod.ui.patch(PANEL2, { root: panel(message).root });
     };
     const act = async (action, value) => {
       if (this.stopped || busy) return;
@@ -669,7 +714,7 @@ var LoadoutManager = class {
           const set = sets[Number(action.slice(8))];
           if (!set) return;
           this.menuOpen = false;
-          await this.mod.ui.unmount(PANEL);
+          await this.mod.ui.unmount(PANEL2);
           await this.restore(set);
         }
       } finally {
@@ -682,7 +727,7 @@ var LoadoutManager = class {
     }, () => {
       this.menuOpen = false;
     });
-    if (this.stopped) await this.mod.ui.unmount(PANEL);
+    if (this.stopped) await this.mod.ui.unmount(PANEL2);
     if (!opened.ok) {
       this.menuOpen = false;
       this.mod.meta.log(opened.message);
@@ -690,13 +735,13 @@ var LoadoutManager = class {
   }
   async report(text) {
     if (this.stopped) return;
-    const opened = await this.mod.ui.mount({ id: PANEL, title: "Loadouts", root: { type: "column", children: [
+    const opened = await this.mod.ui.mount({ id: PANEL2, title: "Loadouts", root: { type: "column", children: [
       { type: "text", text: text.slice(0, 4096) },
       { type: "button", label: "Close", action: "close" }
     ] } }, () => {
-      void this.mod.ui.unmount(PANEL);
+      void this.mod.ui.unmount(PANEL2);
     });
-    if (this.stopped) await this.mod.ui.unmount(PANEL);
+    if (this.stopped) await this.mod.ui.unmount(PANEL2);
     if (!opened.ok) this.mod.meta.log(text);
   }
   async confirm(item, key) {
@@ -705,7 +750,7 @@ var LoadoutManager = class {
       if (this.stopped || this.interrupted) return false;
       const yes = await new Promise((resolve) => {
         this.confirming = resolve;
-        void this.mod.ui.mount({ id: PANEL, title: "Loadouts", modal: true, root: { type: "column", children: [
+        void this.mod.ui.mount({ id: PANEL2, title: "Loadouts", modal: true, root: { type: "column", children: [
           { type: "text", text: (key === "w" ? "Wear " : "Take off ") + (item.name ?? item.label) + "?" },
           { type: "button", label: "Continue swap", action: "yes" },
           { type: "button", label: "Cancel swap", action: "cancel" }
@@ -714,7 +759,7 @@ var LoadoutManager = class {
         });
       });
       this.confirming = null;
-      await this.mod.ui.unmount(PANEL);
+      await this.mod.ui.unmount(PANEL2);
       if (!yes) return false;
     }
     return true;
@@ -1350,6 +1395,7 @@ var plugin_default = {
     }
     if (flags["qol.accessibilityMacroWizard"] === true) startMacroWizard(mod2);
     if (flags["qol.accessibilityRepeatShortcuts"] === true) await startRepeatShortcuts(mod2);
+    if (flags["qol.autofight"] === true) await startAutofight(mod2);
     if (flags["qol.rememberSettings"] !== true || !mod2.meta.newCharacter) return;
     const stored = await mod2.store.prefs.get();
     if (!stored.ok || stored.value === null || typeof stored.value !== "object") return;

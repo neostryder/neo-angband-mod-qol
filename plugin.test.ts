@@ -19,7 +19,7 @@ import {
   matchCapability,
   validateManifest,
 } from "@rpgm-tools/neo-angband-mod-sdk";
-import type { Api2Hooks, Api2Policies, JsonValue, ModApi2 } from "@rpgm-tools/neo-angband-mod-sdk";
+import type { Api2Hooks, Api2InputState, Api2Policies, JsonValue, KnownGrid, KnownMonster, KnownPlayerStatus, ModApi2 } from "@rpgm-tools/neo-angband-mod-sdk";
 import * as neoCore from "@rpgm-tools/neo-angband-core";
 import { readHideRepeatShortcuts, readRememberedSettings } from "./preferences";
 import plugin from "./plugin";
@@ -66,6 +66,7 @@ describe("the qol mod's entry point", () => {
       "registry:randart-size",
       "registry:store",
       "state:player.read",
+      "state:monsters.read",
       "state:inventory.read",
       "state:interaction.read",
       "input:intent",
@@ -336,11 +337,16 @@ interface FakeModOptions {
   readonly prefs?: ReturnType<typeof slot>;
   readonly options?: neoCore.OptionState | null;
   readonly backupFolder?: unknown;
+  readonly freeKeys?: readonly string[];
 }
 
-function fakeMod(opts: FakeModOptions): { mod: ModApi2; logs: string[]; prefs: ReturnType<typeof slot> } {
+function fakeMod(opts: FakeModOptions) {
   const logs: string[] = [];
   const prefs = opts.prefs ?? slot();
+  const register = vi.fn<ModApi2["ui"]["commands"]["register"]>(async () => ({ ok: true, value: null }));
+  const registerMenu = vi.fn<ModApi2["ui"]["gameMenu"]["register"]>(async () => ({ ok: true, value: null }));
+  const mount = vi.fn<ModApi2["ui"]["mount"]>(async () => ({ ok: true, value: { panelId: "x" } }));
+  const bind = vi.fn<ModApi2["ui"]["keys"]["bind"]>(async () => ({ ok: true, value: null }));
   const mod = {
     meta: {
       flags: opts.flags,
@@ -349,19 +355,112 @@ function fakeMod(opts: FakeModOptions): { mod: ModApi2; logs: string[]; prefs: R
     },
     store: { prefs },
     ui: {
-      mount: () => Promise.resolve({ ok: true, value: { panelId: "x" } }),
+      mount,
+      commands: { register },
+      gameMenu: { register: registerMenu },
       unmount: () => Promise.resolve({ ok: true, value: null }),
       patch: () => Promise.resolve({ ok: true, value: { panelId: "x" } }),
       keys: {
-        isBindableTriggerKey: () => Promise.resolve({ ok: true, value: true }),
-        bind: () => Promise.resolve({ ok: true, value: null }),
+        isBindableTriggerKey: (key: string) => Promise.resolve({ ok: true, value: opts.freeKeys?.includes(key) ?? true }),
+        bind,
       },
     },
     ...(opts.options === null ? {} : { engine: { state: { options: opts.options ?? new neoCore.OptionState() } } }),
     ...(opts.backupFolder ? { backupFolder: opts.backupFolder } : {}),
   } as unknown as ModApi2;
-  return { mod, logs, prefs };
+  return { mod, logs, prefs, register, registerMenu, mount, bind };
 }
+
+const automationToken = { epoch: 1, revision: 2 };
+const automationGrid = { x: 4, y: 4 };
+
+function perceivedMonster(grid: KnownGrid, visible = true): Pick<KnownMonster, "grid" | "visible" | "living"> {
+  return { grid, visible, living: false };
+}
+
+function fakeAutomation({
+  flags = { "qol.autofight": true },
+  freeKeys,
+  monsters = [perceivedMonster({ x: 5, y: 3 })],
+  input = {},
+  status = {},
+  hp = 20,
+}: {
+  flags?: FakeModOptions["flags"];
+  freeKeys?: readonly string[];
+  monsters?: ReturnType<typeof perceivedMonster>[];
+  input?: Partial<Api2InputState>;
+  status?: Partial<KnownPlayerStatus>;
+  hp?: number;
+} = {}) {
+  const fake = fakeMod({ flags, ...(freeKeys ? { freeKeys } : {}) });
+  const submit = vi.fn<ModApi2["act"]["submit"]>(async () => ({ ok: true, value: null }));
+  Object.assign(fake.mod, {
+    view: {
+      input: async () => ({ ok: true, value: { token: automationToken, phase: "play", driver: { kind: "player" }, ...input } }),
+      world: async () => ({ ok: true, value: { token: automationToken, player: { grid: automationGrid, hp, hpWarning: 6, status: { timed: {}, ...status } }, monsters } }),
+    },
+    act: { submit },
+  });
+  return { ...fake, submit };
+}
+
+describe("autofight", () => {
+  it("is off by default and registers its command and F3 when enabled", async () => {
+    const disabled = fakeAutomation({ flags: {} });
+    await plugin.start(disabled.mod);
+    expect(manifest.rules?.find((rule) => rule.flag === "qol.autofight")?.default).toBe(false);
+    expect(disabled.register).not.toHaveBeenCalled();
+    expect(disabled.bind).not.toHaveBeenCalled();
+
+    const enabled = fakeAutomation();
+    await plugin.start(enabled.mod);
+    expect(enabled.register).toHaveBeenCalledWith("qol:autofight", "autofight", expect.any(Function));
+    expect(enabled.bind).toHaveBeenCalledWith("F3", "qol:autofight");
+  });
+
+  it("keeps a taken F3 and offers the same command in the Game menu", async () => {
+    const fake = fakeAutomation({ freeKeys: [] });
+    await plugin.start(fake.mod);
+    expect(fake.bind).not.toHaveBeenCalled();
+    await fake.registerMenu.mock.calls[0]![2]();
+    expect(fake.submit).toHaveBeenCalledExactlyOnceWith(automationToken, { kind: "command", command: { code: "walk", dir: 9 } });
+  });
+
+  it("bumps the first visible adjacent monster once, including undead", async () => {
+    const fake = fakeAutomation({ monsters: [perceivedMonster({ x: 3, y: 4 }, false), perceivedMonster({ x: 4, y: 5 }), perceivedMonster({ x: 5, y: 5 })] });
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).toHaveBeenCalledExactlyOnceWith(automationToken, { kind: "command", command: { code: "walk", dir: 2 } });
+  });
+
+  it.each([
+    [[perceivedMonster({ x: 3, y: 4 }, false)], "No hostile monster is in sight."],
+    [[perceivedMonster({ x: 6, y: 4 })], "No visible hostile monster is within melee range."],
+  ] as const)("reports why there is no attack for %j", async (monsters, message) => {
+    const fake = fakeAutomation({ monsters: [...monsters] });
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).not.toHaveBeenCalled();
+    expect(fake.mount.mock.calls[0]?.[0].root).toEqual({ type: "text", text: message });
+  });
+
+  it.each([
+    { status: { timed: { CONFUSED: "Confused" } } },
+    { status: { timed: { BLOODLUST: "Bloodlust" } } },
+    { status: { timed: { COMMAND: "Command" } } },
+    { status: { timed: { IMAGE: "Hallucinating" } } },
+    { hp: 6 },
+    { input: { messagePending: true } },
+    { input: { running: true } },
+    { input: { token: { ...automationToken, revision: 3 } } },
+  ])("does not submit melee with %j", async (options) => {
+    const fake = fakeAutomation(options);
+    await plugin.start(fake.mod);
+    await fake.register.mock.calls[0]![2]({});
+    expect(fake.submit).not.toHaveBeenCalled();
+  });
+});
 
 /** The snapshot the game hands to `optionsChanged`, built from a real option store. */
 function snapshot(options: neoCore.OptionState): Parameters<NonNullable<Api2Hooks["optionsChanged"]>>[0] {
