@@ -41,6 +41,7 @@ import {
   doRandart,
   blankPlayer,
   gearAdd,
+  makeArtifact,
   makeRuneEnv,
   newGear,
   objectPrep,
@@ -77,12 +78,54 @@ function registry(sections: readonly string[] = [], withMod = true): ObjRegistry
     objectBase: "object_base", object: "object", egoItem: "ego_item", artifact: "artifact",
     curse: "curse", brand: "brand", slay: "slay", activation: "activation",
     objectProperty: "object_property", flavor: "flavor",
-  }).map(([key, file]) => [key, ["object_base", "object"].includes(file) && withMod
+  }).map(([key, file]) => [key, ["object_base", "object", "artifact"].includes(file) && withMod
     ? { ...loadPackFile(file) as object, records: records(file, sections) }
     : loadPackFile(file)])) as unknown as ObjPackJson);
   registerBookKinds(reg, players.classes);
   return reg;
 }
+
+describe("Anchored preview", () => {
+  const enabled = ["qol-anchored"];
+  const carrier = (reg: ObjRegistry) => reg.artifacts.find((artifact) => artifact?.name === "'Dal-i-thalion'")!;
+
+  it("adds only a flavor note to the fixed carrier when enabled", () => {
+    expect(manifest.sections?.find((section) => section.id === "qol-anchored")).toMatchObject({
+      flag: "qol.anchored", default: false, requiresReload: true,
+    });
+    const faithful = registry([], false);
+    const off = registry();
+    const on = registry(enabled);
+    expect(off.artifacts).toEqual(faithful.artifacts);
+    const before = carrier(faithful);
+    const after = carrier(on);
+    expect(after.text).toBe(`${before.text} These boots are the Anchored preview. Forced movement still affects the wearer.`);
+    expect(on.artifacts.map((artifact) => artifact === after ? { ...after, text: before.text } : artifact)).toEqual(faithful.artifacts);
+  });
+
+  it("keeps the carrier in normal fixed artifact allocation", () => {
+    const reg = registry(enabled);
+    const artifact = carrier(reg);
+    expect(artifact).toMatchObject({ tval: TV.BOOTS, allocMin: 50, allocMax: 100, allocProb: 4 });
+    const kind = reg.lookupKind(artifact.tval, artifact.sval)!;
+    const generate = (depth: number) => {
+      const rng = new Rng(387);
+      // Fix the rolls so make_artifact can exercise the carrier's depth checks.
+      rng.randFix(2);
+      const deps: MakeDeps = {
+        reg, constants, alloc: new ObjAllocState(reg, constants),
+        artifacts: new ArtifactState(reg.artifacts.length), noArtifacts: false,
+      };
+      const obj = objectPrep(rng, reg, constants, kind, depth, "minimise");
+      return makeArtifact(rng, deps, obj, depth) ? obj.artifact : null;
+    };
+    expect(generate(0)).toBeNull();
+    expect(generate(49)).toBe(artifact);
+    expect(generate(50)).toBe(artifact);
+    expect(generate(100)).toBe(artifact);
+    expect(generate(101)).not.toBe(artifact);
+  });
+});
 
 describe("Attunement devices", () => {
   const enabled = ["qol-attunement"];

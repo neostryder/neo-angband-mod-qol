@@ -16,6 +16,7 @@ A rule that needs a reload is read once, when the game starts. The others take e
 | `qol.richerShops` | off | Raises the poorest Armoury and Weaponsmith owners' limits from 5000 to 10000 gold per item. | Yes. |
 | `qol.fragileTownBooks` | off | Lets acid destroy town spell books, while dungeon books stay protected. | Yes. |
 | `qol.fragileFood` | off | Lets fire and acid destroy food and mushrooms. | Yes. |
+| `qol.anchored` | off | Adds an Anchored preview note to the fixed artifact Dal-i-thalion. Forced movement still affects the wearer. | Yes. |
 | `qol.noTownLava` | off | Turns lava in the town into granite. | Yes. |
 | `qol.gearComparison` | off | Adds "Compare gear..." to the Game menu to show how an item would change your character in a worn slot. | Yes. |
 | `qol.loadouts` | off | Adds "Loadouts..." to the Game menu for saving named sets of worn gear and putting them back on. | Yes. |

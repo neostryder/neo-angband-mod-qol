@@ -1,0 +1,17 @@
+{
+  "sections": {
+    "qol-anchored": {
+      "fieldPatches": {
+        "core:dal-i-thalion": [
+          {
+            "op": "append",
+            "path": "desc",
+            "values": [
+              " These boots are the Anchored preview. Forced movement still affects the wearer."
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

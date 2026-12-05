@@ -225,6 +225,14 @@
         "requiresReload": true
       },
       {
+        "id": "qol-anchored",
+        "flag": "qol.anchored",
+        "title": "Anchored preview",
+        "description": "Adds a preview note to the fixed artifact Dal-i-thalion. Forced movement still affects the wearer.",
+        "default": false,
+        "requiresReload": true
+      },
+      {
         "id": "qol-misc-niceties",
         "flag": "qol.miscNiceties",
         "title": "Misc. niceties",

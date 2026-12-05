@@ -25,6 +25,7 @@ The Mods screen shows each setting's full description. The identifier names a ru
 | Richer weapon and armor shops | `qol.richerShops` | off | The poorest Armoury and Weaponsmith owners pay up to 10000 gold per item. |
 | Fragile town books | `qol.fragileTownBooks` | off | Fire and acid can destroy town spell books, while dungeon books stay protected. |
 | Fragile food | `qol.fragileFood` | off | Fire and acid can destroy food and mushrooms. |
+| Anchored preview | `qol.anchored` | off | Adds an Anchored preview note to the fixed artifact Dal-i-thalion. Forced movement still affects the wearer. |
 | No lava in town | `qol.noTownLava` | off | An optional setting that turns town lava into granite and leaves the rest of the town and the dungeon alone. |
 | Gear comparison | `qol.gearComparison` | off | Gear comparison shows how wearing a known item in a slot would change your character, with before, after, and delta values from the game. |
 | Loadouts | `qol.loadouts` | off | Loadouts save named sets of worn gear in this character's save and put them back on with ordinary wear and take-off commands. |

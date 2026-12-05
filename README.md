@@ -92,6 +92,10 @@ With Fragile town books on, acid destroys the spell books sold in town, as fire 
 
 Fragile food lets fire and acid destroy food and mushrooms, both in your pack and in floor piles. The setting is off by default and takes effect after a reload.
 
+### Anchored preview
+
+Anchored preview adds a note to the known description of the fixed artifact Dal-i-thalion. The boots have an allocation range of 50 to 100 and can rarely appear earlier. Forced movement still affects the wearer. The setting is off by default and takes effect after a reload.
+
 ### No lava in town
 
 No lava in town fills every grid where the town would have had lava with granite, the same rock that fills the rest of the town and sits beside the stairs. Buildings, monsters, items, your starting spot, and every level generated afterward come out as they would have without it, and dungeon lava is untouched. The setting is off by default and takes effect after a reload. With it off, towns generate exactly as in Angband 4.2.6.
