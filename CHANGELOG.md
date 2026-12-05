@@ -40,9 +40,9 @@ were not retagged.
 
 ### Fixed
 
-- [Visible] [UI] **The death screen now stays up and its closing line shows.** The fix is in Neo Angband itself, so QoL needs no update, but you need the newest Neo Angband build, wave 6 (neostryder/neo-angband#393).
+- [Visible] [UI] **The death screen now stays up and its closing line shows.** The fix is in Neo Angband itself, so QoL needs no update, but you need Neo Angband 1.23.0-beta.5 or later (neostryder/neo-angband#393).
 
-- [Visible] [Balance] **The random artifact set size setting now applies to your first new character.** The game used to read the setting too late, so a new character always got the 1x set whatever size from 1x to 4x you chose. This needs the newest Neo Angband build, wave 6 (neostryder/neo-angband#390).
+- [Visible] [Balance] **The random artifact set size setting now applies to your first new character.** The game used to read the setting too late, so a new character always got the 1x set whatever size from 1x to 4x you chose. This needs Neo Angband 1.23.0-beta.5 or later (neostryder/neo-angband#390).
 
 - [Visible] [UI] Rejoin wrapped prose keeps the original rows of help paragraphs that contain layout markers, even when the game classifies them as prose.
 
