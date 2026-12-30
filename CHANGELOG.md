@@ -20,6 +20,8 @@ were not retagged.
 
 ## [Unreleased]
 
+## 1.14.0-beta.3 - 2026-12-29
+
 ### Added
 
 - [Visible] [Content] **Two optional Attunement devices now teach runes and flavors.** The Staff of Attunement turns up from depth 20 and the rechargeable Rod of Attunement from depth 50, and each use teaches one unknown rune on a wearable item or identifies one unknown flavor. Both are off by default and appear only in the dungeon, and a separate setting lets them into random store stock (neostryder/neo-angband#389).
